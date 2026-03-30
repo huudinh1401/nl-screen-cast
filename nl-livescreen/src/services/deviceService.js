@@ -42,5 +42,28 @@ export const deviceService = {
             console.error('Lỗi khi cập nhật tên thiết bị:', error);
             throw error;
         }
+    },
+
+    async registerPushToken(deviceCode, pushToken, metadata = {}) {
+        try {
+            const response = await api.post(`/devices/${deviceCode}/push-token`, {
+                pushToken,
+                ...metadata
+            });
+            return response.data;
+        } catch (error) {
+            console.error('Lỗi khi đăng ký push token:', error);
+            throw error;
+        }
+    },
+
+    async getPendingRequest(deviceCode) {
+        try {
+            const response = await api.get(`/devices/${deviceCode}/pending-request`);
+            return response.data?.data || null;
+        } catch (error) {
+            console.error('Lỗi khi lấy yêu cầu đang chờ:', error);
+            throw error;
+        }
     }
 };

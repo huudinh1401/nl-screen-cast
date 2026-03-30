@@ -1,4 +1,5 @@
 const deviceService = require('../../services/device.service');
+const connectionService = require('../../services/connection.service');
 
 class DeviceController {
     async generateCode(req, res) {
@@ -173,6 +174,59 @@ class DeviceController {
             res.status(500).json({
                 success: false,
                 message: 'Lỗi khi lấy danh sách thiết bị',
+                error: error.message
+            });
+        }
+    }
+
+    async registerPushToken(req, res) {
+        try {
+            const { deviceCode } = req.params;
+            const { pushToken, platform, appState } = req.body;
+
+            if (!pushToken) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'pushToken là bắt buộc'
+                });
+            }
+
+            await deviceService.registerPushToken(deviceCode, pushToken, {
+                platform,
+                appState
+            });
+
+            res.json({
+                success: true,
+                message: 'Đăng ký push token thành công'
+            });
+        } catch (error) {
+            res.status(400).json({
+                success: false,
+                message: error.message
+            });
+        }
+    }
+
+    async getPendingRequest(req, res) {
+        try {
+            const { deviceCode } = req.params;
+            const request = await connectionService.getPendingRequestByDevice(deviceCode);
+
+            res.json({
+                success: true,
+                data: request
+                    ? {
+                        requestId: request.id,
+                        deviceCode: request.deviceCode,
+                        requestedAt: request.requestedAt
+                    }
+                    : null
+            });
+        } catch (error) {
+            res.status(500).json({
+                success: false,
+                message: 'Lỗi khi lấy yêu cầu đang chờ',
                 error: error.message
             });
         }

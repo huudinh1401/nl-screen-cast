@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -8,12 +8,14 @@ import {
     StyleSheet,
     ScrollView,
     Image,
-    useWindowDimensions
+    useWindowDimensions,
+    AppState
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { deviceService } from '../services/deviceService';
 import { initSocket } from '../config/socket';
 import { screenBroadcastService } from '../services/screenBroadcastService';
+import { notificationService } from '../services/notificationService';
 
 const APP_LOGO = require('../../assets/konen.png');
 
@@ -26,6 +28,8 @@ export default function HomeScreen() {
     const [activeScreen, setActiveScreen] = useState('connect');
     const { width } = useWindowDimensions();
     const isTabletLayout = width >= 820;
+    const socketRef = useRef(null);
+    const handledRequestIdsRef = useRef(new Set());
 
     useEffect(() => {
         loadDeviceCode();
@@ -35,6 +39,52 @@ export default function HomeScreen() {
         if (deviceCode) {
             setupSocket();
         }
+    }, [deviceCode]);
+
+    useEffect(() => {
+        if (!deviceCode) {
+            return;
+        }
+
+        let mounted = true;
+
+        notificationService.configure();
+
+        void notificationService.register(deviceCode).catch((error) => {
+            console.error('Không thể đăng ký push notification:', error);
+        });
+
+        void notificationService.getLastNotificationResponse().then((response) => {
+            const notificationType = response?.notification?.request?.content?.data?.type;
+            if (notificationType === 'connection_request') {
+                setActiveScreen('connect');
+                void syncPendingRequest();
+            }
+        }).catch((error) => {
+            console.error('Không thể đọc notification response gần nhất:', error);
+        });
+
+        const responseSubscription = notificationService.addNotificationResponseListener(() => {
+            if (!mounted) {
+                return;
+            }
+
+            setActiveScreen('connect');
+            void syncPendingRequest();
+        });
+
+        const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+            if (nextState === 'active') {
+                setActiveScreen('connect');
+                void syncPendingRequest();
+            }
+        });
+
+        return () => {
+            mounted = false;
+            responseSubscription?.remove?.();
+            appStateSubscription?.remove?.();
+        };
     }, [deviceCode]);
 
     const loadDeviceCode = async () => {
@@ -49,9 +99,74 @@ export default function HomeScreen() {
         }
     };
 
+    const respondToRequest = (socket, requestId, accepted) => {
+        if (!socket || !requestId) {
+            return;
+        }
+
+        socket.emit('mobile:response', {
+            requestId,
+            accepted
+        });
+    };
+
+    const presentIncomingRequest = (socket, data = {}) => {
+        const requestId = data.requestId;
+        if (!requestId || handledRequestIdsRef.current.has(requestId)) {
+            return;
+        }
+
+        handledRequestIdsRef.current.add(requestId);
+        setActiveScreen('connect');
+
+        Alert.alert(
+            'Yêu cầu kết nối',
+            `Có yêu cầu xem màn hình từ ${data.requesterName || 'người dùng'}`,
+            [
+                {
+                    text: 'Từ chối',
+                    onPress: () => respondToRequest(socket, requestId, false),
+                    style: 'cancel'
+                },
+                {
+                    text: 'Đồng ý',
+                    onPress: () => {
+                        setStreamState('pending');
+                        setStreamMessage('Đã chấp nhận. Đang mở bảng chia sẻ màn hình...');
+                        respondToRequest(socket, requestId, true);
+                        setTimeout(() => {
+                            void startSystemBroadcast(socket);
+                        }, 450);
+                    }
+                }
+            ]
+        );
+    };
+
+    const syncPendingRequest = async (socketOverride) => {
+        if (!deviceCode) {
+            return;
+        }
+
+        try {
+            const request = await deviceService.getPendingRequest(deviceCode);
+            if (!request?.requestId) {
+                return;
+            }
+
+            presentIncomingRequest(socketOverride || socketRef.current, {
+                requestId: request.requestId,
+                requesterName: 'người dùng'
+            });
+        } catch (error) {
+            console.error('Không thể đồng bộ yêu cầu đang chờ:', error);
+        }
+    };
+
     const setupSocket = async () => {
         try {
             const socket = await initSocket();
+            socketRef.current = socket;
 
             socket.off('connect');
             socket.off('disconnect');
@@ -66,6 +181,7 @@ export default function HomeScreen() {
                 setStreamMessage('Sẵn sàng nhận kết nối');
                 console.log('Socket connected, registering device with code:', deviceCode);
                 socket.emit('mobile:register', { deviceCode });
+                void syncPendingRequest(socket);
             });
 
             socket.on('disconnect', () => {
@@ -75,36 +191,7 @@ export default function HomeScreen() {
             });
 
             socket.on('mobile:incoming_request', (data) => {
-                Alert.alert(
-                    'Yêu cầu kết nối',
-                    `Có yêu cầu xem màn hình từ ${data.requesterName || 'người dùng'}`,
-                    [
-                        {
-                            text: 'Từ chối',
-                            onPress: () => {
-                                socket.emit('mobile:response', {
-                                    requestId: data.requestId,
-                                    accepted: false
-                                });
-                            },
-                            style: 'cancel'
-                        },
-                        {
-                            text: 'Đồng ý',
-                            onPress: () => {
-                                setStreamState('pending');
-                                setStreamMessage('Đã chấp nhận. Đang mở bảng chia sẻ màn hình...');
-                                socket.emit('mobile:response', {
-                                    requestId: data.requestId,
-                                    accepted: true
-                                });
-                                setTimeout(() => {
-                                    void startSystemBroadcast(socket);
-                                }, 450);
-                            }
-                        }
-                    ]
-                );
+                presentIncomingRequest(socket, data);
             });
 
             socket.on('mobile:stream_started', () => {

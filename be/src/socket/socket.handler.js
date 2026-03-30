@@ -1,5 +1,6 @@
 const deviceService = require('../services/device.service');
 const connectionService = require('../services/connection.service');
+const expoPushService = require('../services/expo-push.service');
 
 class SocketHandler {
     constructor(io) {
@@ -52,9 +53,10 @@ class SocketHandler {
                 }
 
                 const isOnline = await deviceService.isDeviceOnline(deviceCode);
+                const pushToken = await deviceService.getPushTokenByDeviceCode(deviceCode);
                 console.log(`[Web] Device ${deviceCode} online status:`, isOnline);
 
-                if (!isOnline) {
+                if (!isOnline && !pushToken) {
                     socket.emit('web:connect_result', {
                         success: false,
                         status: 'rejected',
@@ -77,10 +79,32 @@ class SocketHandler {
                     timestamp: new Date()
                 });
 
+                console.log('[Push][Backend] Loaded push token for device:', {
+                    deviceCode,
+                    hasPushToken: Boolean(pushToken),
+                    pushToken
+                });
+                if (pushToken) {
+                    try {
+                        await expoPushService.sendConnectionRequest({
+                            pushToken,
+                            deviceCode,
+                            requestId: request.id,
+                            requesterName: requesterName || 'Người dùng'
+                        });
+                    } catch (pushError) {
+                        console.error('[Web] Push request error:', pushError.message);
+                    }
+                } else {
+                    console.log('[Push][Backend] No push token available, skip push notification for device:', deviceCode);
+                }
+
                 socket.emit('web:request_sent', {
                     success: true,
                     requestId: request.id,
-                    message: 'Yêu cầu kết nối đã được gửi'
+                    message: isOnline
+                        ? 'Yêu cầu kết nối đã được gửi'
+                        : 'Thiết bị đang ngoại tuyến. Đã gửi thông báo để người dùng mở ứng dụng'
                 });
 
             } catch (error) {

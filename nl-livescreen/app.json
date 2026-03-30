@@ -2,7 +2,12 @@
   "expo": {
     "name": "NL Screen Cast",
     "slug": "nl-livescreen",
-    "version": "1.0.1",
+    "version": "1.0.2",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.namnhi993.nl-livescreen",
+      "buildNumber": "2"
+    },
     "orientation": "portrait",
     "icon": "./assets/logoapp.png",
     "userInterfaceStyle": "light",
@@ -10,10 +15,6 @@
       "image": "./assets/logoapp.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
-    },
-    "ios": {
-      "supportsTablet": true,
-      "bundleIdentifier": "com.namnhi993.nl-livescreen"
     },
     "android": {
       "adaptiveIcon": {

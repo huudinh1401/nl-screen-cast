@@ -33,12 +33,16 @@ class DeviceService {
 
     async registerDevice(deviceCode, socketId, deviceInfo = {}, userId = null) {
         let device = await Device.findOne({ where: { deviceCode } });
+        const nextDeviceInfo = {
+            ...(device?.deviceInfo || {}),
+            ...(deviceInfo || {})
+        };
 
         if (!device) {
             device = await Device.create({
                 deviceCode,
                 socketId,
-                deviceInfo,
+                deviceInfo: nextDeviceInfo,
                 userId,
                 status: 'online',
                 lastConnected: new Date()
@@ -47,13 +51,50 @@ class DeviceService {
             await device.update({
                 socketId,
                 status: 'online',
-                deviceInfo,
+                deviceInfo: nextDeviceInfo,
                 userId: userId || device.userId,
                 lastConnected: new Date()
             });
         }
 
         return device;
+    }
+
+    async registerPushToken(deviceCode, pushToken, metadata = {}) {
+        const device = await Device.findOne({ where: { deviceCode } });
+
+        if (!device) {
+            console.error('[Push][Backend] Device not found for push token:', deviceCode);
+            throw new Error('Không tìm thấy thiết bị');
+        }
+
+        const nextDeviceInfo = {
+            ...(device.deviceInfo || {}),
+            pushToken,
+            pushProvider: 'expo',
+            pushUpdatedAt: new Date().toISOString(),
+            pushMetadata: {
+                ...(device.deviceInfo?.pushMetadata || {}),
+                ...metadata
+            }
+        };
+
+        await device.update({
+            deviceInfo: nextDeviceInfo
+        });
+
+        console.log('[Push][Backend] Push token saved:', {
+            deviceCode,
+            pushToken,
+            metadata
+        });
+
+        return device;
+    }
+
+    async getPushTokenByDeviceCode(deviceCode) {
+        const device = await Device.findOne({ where: { deviceCode } });
+        return device?.deviceInfo?.pushToken || null;
     }
 
     async setDeviceOffline(socketId) {

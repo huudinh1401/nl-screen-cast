@@ -12,6 +12,8 @@ router.delete('/:deviceId', authenticate, deviceController.deleteDevice);
 
 router.get('/status/:deviceCode', deviceController.checkStatus);
 router.get('/info/:deviceCode', deviceController.getDeviceInfo);
+router.get('/:deviceCode/pending-request', deviceController.getPendingRequest);
+router.post('/:deviceCode/push-token', deviceController.registerPushToken);
 
 router.get('/all', authenticate, authorizeRoles('superadmin'), deviceController.getAllDevices);
 
