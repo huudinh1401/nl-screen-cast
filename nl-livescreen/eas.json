@@ -15,5 +15,14 @@
         "image": "latest"
       }
     }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "appleId": "nguyenluandev.company@gmail.com",
+        "ascAppId": "6761096721",
+        "appleTeamId": "9FW948887N"
+      }
+    }
   }
 }
