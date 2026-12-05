@@ -2,11 +2,11 @@
   "expo": {
     "name": "NL Screen Cast",
     "slug": "nl-livescreen",
-    "version": "1.0.2",
+    "version": "1.0.5",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.namnhi993.nl-livescreen",
-      "buildNumber": "2"
+      "buildNumber": "5"
     },
     "orientation": "portrait",
     "icon": "./assets/logoapp.png",
@@ -33,6 +33,9 @@
         "projectId": "3e85e674-0eda-4b56-aab6-3364fbd4f34e"
       }
     },
-    "owner": "namnhi993"
+    "owner": "namnhi993",
+    "plugins": [
+      "expo-secure-store"
+    ]
   }
 }
